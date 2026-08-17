@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import { connectDB } from './config/db.js';
 import configRoutes from './routes/config.routes.js';
 import estimateRoutes from './routes/estimate.routes.js';
+import authRoutes from './routes/auth.routes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.middleware.js';
 
 dotenv.config();
@@ -17,6 +18,7 @@ app.use(cookieParser());
 
 app.use('/api/config', configRoutes);
 app.use('/api/estimate', estimateRoutes);
+app.use('/api/auth', authRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
