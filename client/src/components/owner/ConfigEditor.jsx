@@ -2,6 +2,71 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '../../services/api.js';
 import QuestionEditorRow from './QuestionEditorRow.jsx';
 
+const num = (v) => (v === '' || v === undefined || v === null ? null : Number(v));
+
+function validateQuestionsAndModifiers(questions, modifiers) {
+  const errors = [];
+
+  const wasteFactor = num(modifiers.waste_factor);
+  if (wasteFactor !== null) {
+    if (!Number.isFinite(wasteFactor)) errors.push('Waste factor must be a valid number.');
+    else if (wasteFactor < 0 || wasteFactor > 1) errors.push('Waste factor must be a decimal between 0 and 1 (e.g. 0.10 for 10%).');
+  }
+
+  const permitFee = num(modifiers.permit_flat_fee);
+  if (permitFee !== null && (!Number.isFinite(permitFee) || permitFee < 0)) {
+    errors.push('Permit flat fee must be a non-negative number.');
+  }
+
+  const spread = num(modifiers.range_spread_pct);
+  if (spread !== null) {
+    if (!Number.isFinite(spread)) errors.push('Range spread must be a valid number.');
+    else if (spread <= 0 || spread > 100) errors.push('Range spread must be between 1 and 100.');
+  }
+
+  questions.forEach((q, qi) => {
+    const name = `Question ${qi + 1}`;
+    if (!q.label || !q.label.trim()) errors.push(`${name}: Label cannot be empty.`);
+    if (!q.key || !q.key.trim()) errors.push(`${name}: Key cannot be empty.`);
+
+    const min = num(q.min);
+    const max = num(q.max);
+    if (min !== null && max !== null && min > max) {
+      errors.push(`${name}: Min cannot exceed Max.`);
+    }
+
+    const order = num(q.order);
+    if (order !== null && !Number.isFinite(order)) {
+      errors.push(`${name}: Order must be a valid number.`);
+    }
+
+    if (q.type === 'select') {
+      const seen = new Set();
+      (q.options || []).forEach((o, oi) => {
+        const optName = `${name} option ${oi + 1}`;
+        if (!o.value || !o.value.trim()) errors.push(`${optName}: Value cannot be empty.`);
+        if (!o.label || !o.label.trim()) errors.push(`${optName}: Label cannot be empty.`);
+        if (o.value && o.value.trim() && seen.has(o.value.trim())) {
+          errors.push(`${optName}: duplicate option value "${o.value}".`);
+        }
+        seen.add(o.value ? o.value.trim() : '');
+        for (const [field, label] of [
+          ['rate_per_sqft', 'Rate / sq ft'],
+          ['multiplier', 'Multiplier'],
+          ['tear_off_per_sqft', 'Tear-off']
+        ]) {
+          const v = num(o[field]);
+          if (v !== null && (!Number.isFinite(v) || v < 0)) {
+            errors.push(`${optName}: ${label} must be a non-negative number.`);
+          }
+        }
+      });
+    }
+  });
+
+  return errors;
+}
+
 export default function ConfigEditor() {
   const [config, setConfig] = useState(null);
   const [questions, setQuestions] = useState([]);
@@ -10,14 +75,16 @@ export default function ConfigEditor() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState(null);
-  const [error, setError] = useState(null);
+  const [saveError, setSaveError] = useState(null);
 
   const load = useCallback(async () => {
     const data = await apiClient.getAdminConfig();
     setConfig(data);
     setQuestions(data.questions.map((q) => ({ ...q, options: (q.options || []).map((o) => ({ ...o })) })));
     setModifiers({ ...data.modifiers });
+    setDirty(false);
   }, []);
 
   useEffect(() => {
@@ -34,6 +101,8 @@ export default function ConfigEditor() {
     };
   }, [load]);
 
+  const markDirty = () => setDirty(true);
+
   const toggleExpanded = (index) => {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -48,6 +117,7 @@ export default function ConfigEditor() {
 
   const updateQuestion = (index, patch) => {
     setQuestions((prev) => prev.map((q, i) => (i === index ? { ...q, ...patch } : q)));
+    markDirty();
   };
 
   const updateOption = (qIndex, oIndex, patch) => {
@@ -58,6 +128,7 @@ export default function ConfigEditor() {
         return { ...q, options };
       })
     );
+    markDirty();
   };
 
   const addOption = (qIndex) => {
@@ -66,6 +137,7 @@ export default function ConfigEditor() {
         i === qIndex ? { ...q, options: [...(q.options || []), { value: '', label: '' }] } : q
       )
     );
+    markDirty();
   };
 
   const removeOption = (qIndex, oIndex) => {
@@ -74,16 +146,25 @@ export default function ConfigEditor() {
         i === qIndex ? { ...q, options: (q.options || []).filter((_, j) => j !== oIndex) } : q
       )
     );
+    markDirty();
   };
 
   const updateModifier = (key, value) => {
     setModifiers((prev) => ({ ...prev, [key]: value }));
+    markDirty();
   };
 
+  const validationErrors = validateQuestionsAndModifiers(questions, modifiers);
+
   const handleSave = async () => {
-    setSaving(true);
     setMessage(null);
-    setError(null);
+    setSaveError(null);
+
+    if (validationErrors.length > 0) {
+      return;
+    }
+
+    setSaving(true);
     try {
       const payload = {
         questions: questions.map((q) => ({
@@ -112,9 +193,9 @@ export default function ConfigEditor() {
       };
       const updated = await apiClient.updateAdminConfig(payload);
       await load();
-      setMessage(`Saved — now on v${updated.config_version}. Live on the estimator immediately.`);
+      setMessage(`Configuration saved successfully. Config version updated to v${updated.config_version}.`);
     } catch (err) {
-      setError(err.message || "Couldn't save — try again");
+      setSaveError(err.message || "Couldn't save — try again");
     } finally {
       setSaving(false);
     }
@@ -143,7 +224,7 @@ export default function ConfigEditor() {
   }
 
   return (
-    <div className="relative isolate space-y-4">
+    <div className="relative isolate z-10 space-y-4">
       <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
           <span className="font-semibold text-slate-800">{config.business?.name}</span>
@@ -171,6 +252,9 @@ export default function ConfigEditor() {
 
       <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h3 className="font-semibold text-slate-800">Pricing modifiers</h3>
+        <p className="mt-1 text-xs text-slate-500">
+          Waste factor is a decimal — 0.10 means 10%. Range spread is a percentage — 12 means 12%.
+        </p>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="block">
             <span className={labelClass}>Waste factor</span>
@@ -205,20 +289,31 @@ export default function ConfigEditor() {
         </div>
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <button
           type="button"
           onClick={handleSave}
           disabled={saving}
           className="rounded-lg bg-slate-800 px-6 py-3 font-semibold text-white hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {saving ? 'Saving…' : 'Save configuration'}
+          {saving ? 'Saving…' : dirty ? 'Save changes' : 'Save configuration'}
         </button>
         {message && <p className="text-sm font-medium text-green-700">{message}</p>}
-        {error && (
-          <p className="rounded-md bg-red-50 px-3 py-1.5 text-sm text-red-700">{error}</p>
+        {saveError && (
+          <p className="rounded-md bg-red-50 px-3 py-1.5 text-sm text-red-700">{saveError}</p>
         )}
       </div>
+
+      {validationErrors.length > 0 && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4">
+          <p className="text-sm font-semibold text-red-800">Fix these before saving:</p>
+          <ul className="mt-2 list-inside list-disc space-y-1 text-sm text-red-700">
+            {validationErrors.map((e, i) => (
+              <li key={i}>{e}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

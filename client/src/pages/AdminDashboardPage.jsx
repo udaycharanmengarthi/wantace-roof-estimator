@@ -41,11 +41,11 @@ export default function AdminDashboardPage() {
         </div>
       </header>
       <main className="relative isolate mx-auto max-w-5xl space-y-10 px-4 py-8">
-        <section className="relative">
+        <section className="relative z-10">
           <h2 className="mb-3 text-lg font-semibold text-slate-800">Estimator configuration</h2>
           <ConfigEditor />
         </section>
-        <section className="relative">
+        <section className="relative z-0">
           <h2 className="mb-3 text-lg font-semibold text-slate-800">Leads</h2>
           <LeadsTable />
         </section>
