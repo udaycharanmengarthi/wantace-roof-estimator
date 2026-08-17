@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import { connectDB } from './config/db.js';
 import configRoutes from './routes/config.routes.js';
+import estimateRoutes from './routes/estimate.routes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.middleware.js';
 
 dotenv.config();
@@ -15,6 +16,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 app.use('/api/config', configRoutes);
+app.use('/api/estimate', estimateRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
