@@ -6,6 +6,7 @@ export default function ConfigEditor() {
   const [config, setConfig] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [modifiers, setModifiers] = useState({});
+  const [expanded, setExpanded] = useState(() => new Set());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -32,6 +33,18 @@ export default function ConfigEditor() {
       cancelled = true;
     };
   }, [load]);
+
+  const toggleExpanded = (index) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) {
+        next.delete(index);
+      } else {
+        next.add(index);
+      }
+      return next;
+    });
+  };
 
   const updateQuestion = (index, patch) => {
     setQuestions((prev) => prev.map((q, i) => (i === index ? { ...q, ...patch } : q)));
@@ -97,55 +110,66 @@ export default function ConfigEditor() {
           range_spread_pct: modifiers.range_spread_pct === '' ? null : modifiers.range_spread_pct
         }
       };
-      await apiClient.updateAdminConfig(payload);
+      const updated = await apiClient.updateAdminConfig(payload);
       await load();
-      setMessage('Configuration saved. It is live on the estimator immediately.');
+      setMessage(`Saved — now on v${updated.config_version}. Live on the estimator immediately.`);
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Couldn't save — try again");
     } finally {
       setSaving(false);
     }
   };
 
+  const inputClass =
+    'w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-300';
+  const labelClass = 'mb-1 block text-xs font-semibold text-slate-500';
+
   if (loading) {
-    return <p className="py-4 text-slate-500">Loading configuration…</p>;
+    return (
+      <div className="flex items-center justify-center rounded-lg border border-slate-200 bg-white py-16">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-300 border-t-slate-700" />
+        <span className="ml-3 text-sm text-slate-500">Loading configuration…</span>
+      </div>
+    );
   }
 
   if (loadError) {
-    return <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">{loadError}</p>;
+    return (
+      <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <p className="font-semibold">Couldn't load the configuration.</p>
+        <p className="mt-1">{loadError}</p>
+      </div>
+    );
   }
 
-  const inputClass =
-    'w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-300';
-  const labelClass = 'block text-xs font-semibold text-slate-500';
-
   return (
-    <div className="space-y-4">
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
-        <div className="flex flex-wrap items-center gap-4 text-sm text-slate-600">
-          <span>
-            <span className="font-semibold text-slate-800">{config.business?.name}</span>
-          </span>
+    <div className="relative isolate space-y-4">
+      <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
+          <span className="font-semibold text-slate-800">{config.business?.name}</span>
           <span>{config.business?.region}</span>
-          <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
             config v{config.config_version}
           </span>
         </div>
       </div>
 
       {questions.map((q, i) => (
-        <QuestionEditorRow
-          key={`${q.key}-${i}`}
-          question={q}
-          index={i}
-          onUpdate={(patch) => updateQuestion(i, patch)}
-          onAddOption={() => addOption(i)}
-          onRemoveOption={(oIndex) => removeOption(i, oIndex)}
-          onUpdateOption={(oIndex, patch) => updateOption(i, oIndex, patch)}
-        />
+        <div key={`${q.key}-${i}`} className="relative">
+          <QuestionEditorRow
+            question={q}
+            index={i}
+            expanded={expanded.has(i)}
+            onToggle={() => toggleExpanded(i)}
+            onUpdate={(patch) => updateQuestion(i, patch)}
+            onAddOption={() => addOption(i)}
+            onRemoveOption={(oIndex) => removeOption(i, oIndex)}
+            onUpdateOption={(oIndex, patch) => updateOption(i, oIndex, patch)}
+          />
+        </div>
       ))}
 
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
+      <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h3 className="font-semibold text-slate-800">Pricing modifiers</h3>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="block">
@@ -190,8 +214,10 @@ export default function ConfigEditor() {
         >
           {saving ? 'Saving…' : 'Save configuration'}
         </button>
-        {message && <p className="text-sm text-green-700">{message}</p>}
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {message && <p className="text-sm font-medium text-green-700">{message}</p>}
+        {error && (
+          <p className="rounded-md bg-red-50 px-3 py-1.5 text-sm text-red-700">{error}</p>
+        )}
       </div>
     </div>
   );

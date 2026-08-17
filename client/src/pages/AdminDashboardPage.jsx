@@ -40,12 +40,12 @@ export default function AdminDashboardPage() {
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl space-y-10 px-4 py-8">
-        <section>
+      <main className="relative isolate mx-auto max-w-5xl space-y-10 px-4 py-8">
+        <section className="relative">
           <h2 className="mb-3 text-lg font-semibold text-slate-800">Estimator configuration</h2>
           <ConfigEditor />
         </section>
-        <section>
+        <section className="relative">
           <h2 className="mb-3 text-lg font-semibold text-slate-800">Leads</h2>
           <LeadsTable />
         </section>
