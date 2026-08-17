@@ -1,0 +1,14 @@
+{
+  "name": "roof-estimator-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Northline Roofing & Exteriors - config-driven estimator and owner panel",
+  "scripts": {
+    "dev": "concurrently -n server,client -c blue,green \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "seed": "npm run seed --prefix server",
+    "install:all": "npm install --prefix server && npm install --prefix client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
