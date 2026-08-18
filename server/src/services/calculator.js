@@ -1,3 +1,12 @@
+export const CALCULATION_QUESTION_KEYS = ['roof_area', 'material', 'pitch', 'layers', 'stories'];
+
+export const OPTION_REQUIRED_FIELDS = {
+  material: 'rate_per_sqft',
+  pitch: 'multiplier',
+  layers: 'tear_off_per_sqft',
+  stories: 'multiplier'
+};
+
 export function calculateEstimate(config, answers) {
   const { questions, modifiers } = config;
   const roofArea = Number(answers['roof_area'] || 0);

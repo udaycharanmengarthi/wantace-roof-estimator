@@ -46,7 +46,8 @@ export default function EstimatorWizard() {
 
   const isQuestionValid = (q) => {
     const value = answers[q.key];
-    if (value === undefined || value === null || value === '') return false;
+    const isEmpty = value === undefined || value === null || value === '';
+    if (isEmpty) return !q.required;
     if (q.type === 'number') {
       const schema = questionSchemas[q.key];
       return schema.safeParse(Number(value)).success;

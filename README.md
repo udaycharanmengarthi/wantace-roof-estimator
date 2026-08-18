@@ -17,7 +17,7 @@ React 18 + Vite + Tailwind CSS · Node.js + Express · MongoDB + Mongoose · JWT
 │   └── src/
 │       ├── components/{dynamic,estimator,owner}/
 │       ├── pages/           # EstimatorPage, AdminLoginPage, AdminDashboardPage
-│       ├── context/         # AuthContext.jsx
+│       ├── context/         # AuthContext.jsx, AdminConfigContext.jsx
 │       └── services/        # api.js (fetch wrapper, credentials: 'include')
 ├── server/          # Express + Mongoose (Render)
 │   └── src/
@@ -105,8 +105,9 @@ Material `= area × rate × (1 + waste)` · tear-off `= area × tearOffRate` · 
 # 1. No hardcoded pricing/labels in frontend source (must return nothing)
 cd client && grep -rn "asphalt_3tab\|4.25\|roofing2026" src/
 
-# 2. Calculator sanity check
-cd server && node -e "..."   # see DECISIONS/AI_LOG; expect { estimate_low: 14946, estimate_high: 19023 }
+# 2. Calculator sanity check — from server/; expect {"estimate_low":8440,"estimate_high":10742}
+#    Answers: roof_area=1000, asphalt_arch (5.90), pitch medium (1.12), layers 1 (1.15), stories 2 (1.08)
+node --input-type=module -e "const { calculateEstimate } = await import('./src/services/calculator.js'); const config = { questions: [ { key: 'material', options: [{ value: 'asphalt_arch', rate_per_sqft: 5.9 }] }, { key: 'pitch', options: [{ value: 'medium', multiplier: 1.12 }] }, { key: 'layers', options: [{ value: '1', tear_off_per_sqft: 1.15 }] }, { key: 'stories', options: [{ value: '2', multiplier: 1.08 }] } ], modifiers: { waste_factor: 0.10, permit_flat_fee: 350, range_spread_pct: 12 } }; const answers = { roof_area: 1000, material: 'asphalt_arch', pitch: 'medium', layers: '1', stories: '2' }; console.log(JSON.stringify(calculateEstimate(config, answers)));"
 
 # 3. Live update, no redeploy — change a rate in the Owner Panel, run a fresh estimator
 # 4. Auth — GET /api/admin/leads with no cookie must return 401

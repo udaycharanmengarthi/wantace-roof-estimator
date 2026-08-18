@@ -24,6 +24,7 @@ Every save in the Owner Panel creates a **new** config document (version +1, act
 
 - **`multiplier: "1.12"` string:** the seed script runs every numeric option field through `Number()` before insertion, so the database stores `1.12` as a number, never as a string.
 - **Legacy lead `ld_0917` (Bill Tanner):** references a `slate_natural` material and `chimney_count` / `gutter_replace` answers that do not exist in the current config. `answers` is a schemaless `Mixed` field specifically so this historical lead stays valid and viewable, even though it can no longer be recalculated. The Owner Panel shows whatever keys exist in `answers` — it does not force them into today's question list.
+- **Seed lead figures are not reproducible.** The three seeded leads (e.g., Ana Ruiz 21,480–27,260) carry hand-authored sample numbers captured under older config versions and are *not* expected to reproduce with the current formula. The task brief states this explicitly. The only reproducible check is the calculator sanity test in the README (8440–10742 for the documented answer set).
 
 ## Auth approach
 
@@ -38,11 +39,19 @@ Explicitly out of scope (listed as optional stretch goals in the brief and skipp
 - Granular role permissions (Dale and Marcus have identical access)
 - Config rollback UI (history exists in the DB; the UI to restore it is not built)
 - Email/SMS notifications on new leads
-- CSV export, webhooks, new-question-creation in the Owner Panel (questions are edited, not created)
+- CSV export, webhooks
+- Config rollback UI (history exists in the DB; the UI to restore it is not built)
+
+### Adding new questions from the Owner Panel (implemented)
+
+`+ Add New Question` on the Questions page is supported. The backend `PUT /api/admin/config` already accepts an arbitrary question payload (any `key`/`label`/`type`/`options`), so no schema change was needed:
+
+- The new question's `key` is auto-generated (`q<timestamp>`); the calculator only reads the five known keys (`roof_area`, `material`, `pitch`, `layers`, `stories`), so a new question never alters the estimate math.
+- Saving persists through the existing config flow: version +1, old version flipped to inactive, and the question immediately appears in the public estimator (which renders questions dynamically and sorts by `order`).
+- The form validates label/order and, for Select, requires at least one choice with a code + display name (matching the backend's zod rules).
 
 ## Questions for Dale
 
-- Do you want the ability to *add* entirely new questions from the Owner Panel, or is editing the existing five enough?
 - Should the estimator collect an address field, or is name/phone/email sufficient for follow-up?
 - Confirm the waste factor (10%) and permit fee ($350) are right for typical Columbus jobs, and whether the range spread (12%) should be narrower or wider.
 - Is the two-storey multiplier enough, or do you want a separate "multi-level/complex roof" surcharge?

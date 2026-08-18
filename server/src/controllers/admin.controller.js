@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { Config } from '../models/Config.js';
 import { Lead } from '../models/Lead.js';
+import { CALCULATION_QUESTION_KEYS, OPTION_REQUIRED_FIELDS } from '../services/calculator.js';
+
+const CALCULATION_QUESTION_TYPES = {
+  roof_area: 'number',
+  material: 'select',
+  pitch: 'select',
+  layers: 'select',
+  stories: 'select'
+};
 
 const nullableNumber = z.preprocess(
   (v) => (v === null || v === undefined || v === '' ? undefined : Number(v)),
@@ -70,7 +79,12 @@ function validateConfigSemantics(data) {
     return err('range_spread_pct must be between 1 and 100');
   }
 
+  const seenKeys = new Set();
   for (const q of data.questions) {
+    if (seenKeys.has(q.key)) {
+      return err(`Duplicate question key "${q.key}" — every question key must be unique`);
+    }
+    seenKeys.add(q.key);
     const min = num(q.min);
     const max = num(q.max);
     if (min !== null && max !== null && min > max) {
@@ -78,6 +92,9 @@ function validateConfigSemantics(data) {
     }
     if (q.type === 'select') {
       const options = q.options || [];
+      if (options.length === 0) {
+        return err(`Select question "${q.label || q.key}" must have at least one choice`);
+      }
       const seen = new Set();
       for (const o of options) {
         if (seen.has(o.value)) {
@@ -93,6 +110,32 @@ function validateConfigSemantics(data) {
           }
         }
       }
+      const requiredPricingField = OPTION_REQUIRED_FIELDS[q.key];
+      if (requiredPricingField) {
+        for (const o of options) {
+          const v = num(o[requiredPricingField]);
+          if (v === null || Number.isNaN(v) || v < 0) {
+            return err(`${q.label || q.key} choice "${o.value}": ${requiredPricingField} is required for pricing`);
+          }
+        }
+      }
+    }
+  }
+
+  for (const key of CALCULATION_QUESTION_KEYS) {
+    const q = data.questions.find((item) => item.key === key);
+    if (!q) {
+      return err(`The pricing calculation requires a question with key "${key}"`);
+    }
+    if (q.active === false) {
+      return err(`Question "${q.label || key}" drives the pricing calculation and cannot be inactive`);
+    }
+    if (q.required !== true) {
+      return err(`Question "${q.label || key}" drives the pricing calculation and must be required`);
+    }
+    const expectedType = CALCULATION_QUESTION_TYPES[key];
+    if (q.type !== expectedType) {
+      return err(`Question "${q.label || key}" must be a "${expectedType}" question for the pricing calculation`);
     }
   }
 
@@ -130,20 +173,29 @@ export async function updateConfig(req, res) {
     };
   });
 
-  const nextVersion = current.config_version + 1;
+  // Preserve the previous version as an inactive snapshot, then apply the new
+  // content in place on the single active document. Public reads always see
+  // exactly one active, complete configuration (old or new) — never a gap or
+  // a duplicate-active state — because no multi-document transaction is
+  // available on a standalone MongoDB.
+  const previous = current.toObject();
+  delete previous._id;
+  delete previous.__v;
+  previous.is_active = false;
 
-  current.is_active = false;
-  await current.save();
+  await Config.create(previous);
 
-  const created = await Config.create({
-    config_version: nextVersion,
-    is_active: true,
-    business: current.business,
-    questions,
-    modifiers: parsed.data.modifiers
-  });
+  const updated = await Config.findOneAndUpdate(
+    { _id: current._id, is_active: true },
+    { $inc: { config_version: 1 }, $set: { questions, modifiers: parsed.data.modifiers } },
+    { new: true }
+  );
 
-  res.json(created);
+  if (!updated) {
+    return res.status(409).json({ error: 'Configuration changed while saving — please try again.' });
+  }
+
+  res.json(updated);
 }
 
 export async function getLeads(req, res) {
